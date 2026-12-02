@@ -36,3 +36,5 @@ jobs:
         run: python test_total_cost_calculator.py
       - name: Test guide decision tools
         run: node --test tests/guide-decision-tools.test.cjs
+      - name: Test shopping fit and local KPI scorecard
+        run: node --test tests/shopping-fit.test.cjs tests/commercial-dashboard.test.cjs
