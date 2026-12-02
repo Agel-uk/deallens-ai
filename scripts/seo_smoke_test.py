@@ -51,7 +51,9 @@ if 'US: "deallensai-20"' not in config or "US: true" not in config:
 home = (ROOT / "index.html").read_text(encoding="utf-8")
 if "As an Amazon Associate" not in home:
     errors.append("index.html: affiliate disclosure missing")
-if 'id="guide-search"' not in home or 'id="guide-category"' not in home:
+home_page = PageParser()
+home_page.feed(home)
+if not {"search-form", "search-input", "guides", "guide-grid"}.issubset(home_page.ids):
     errors.append("index.html: guide discovery controls missing")
 
 # Validate the sitemap's canonical root URLs and duplicate-free entries.
@@ -87,8 +89,15 @@ for location in locations:
     if parser.canonical != [location]:
         errors.append(f"{filename}: sitemap/canonical mismatch: {parser.canonical!r} != {location}")
 
+guide_paths = []
 for guide_path in sorted(ROOT.glob("guide-*.html")):
-    if guide_path.name == "guide-wireless-headphones-fixed.html": continue
+    guide_page = PageParser()
+    guide_page.feed(guide_path.read_text(encoding="utf-8"))
+    if any("noindex" in value.lower() for value in guide_page.robots):
+        if f"https://agel-uk.github.io/{guide_path.name}" in locations:
+            errors.append(f"sitemap.xml: includes noindex guide {guide_path.name}")
+        continue
+    guide_paths.append(guide_path)
     expected = f"https://agel-uk.github.io/{guide_path.name}"
     if expected not in locations: errors.append(f"sitemap.xml: guide missing {guide_path.name}")
 
@@ -98,7 +107,6 @@ js = (ROOT / "decision-lab.js").read_text(encoding="utf-8")
 for element_id in set(re.findall(r"\$\('([^']+)'\)", js)):
     if element_id not in lab.ids: errors.append(f"decision-lab.html: missing JS element {element_id}")
 # Every published buying guide should offer a clear research-to-comparison path.
-guide_paths = sorted(p for p in ROOT.glob("guide-*.html") if p.name != "guide-wireless-headphones-fixed.html")
 for guide_path in guide_paths:
     guide_content = guide_path.read_text(encoding="utf-8")
     if "dl-next-step" not in guide_content:

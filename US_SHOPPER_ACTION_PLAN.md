@@ -1,0 +1,33 @@
+# DealLens AI US shopper audit and action plan
+
+Baseline: `ef2f1c0edf3f5dee92f621a6fb3447ff13636446`. The audit covers the tracked static pages, buyer tools, scripts, metadata, CI checks, operational notes and release archive inventory. The live root and project homepages returned HTTP 200 with the root canonical. The root power-bank guide also returned 200. The repository documents a separate root Pages repository. Live account settings, traffic and sales reports require owner access.
+
+## P0 — Restore quality gates and remove indexable dead weight
+
+- **Technical and UX.** The homepage redesign replaced the search and guide-card markup, but both SEO checks still target its predecessor. Baseline site audit: 25 errors and 23 warnings. Update the checks against the current search, filters and 16 crawlable guide destinations. Retain the specialized category comparison checks at the library and protect the homepage checkout-tool link. Fix the checker's root-relative URL resolution.
+- **SEO and content.** Dashboard and Earnings reverted to indexable despite being legacy placeholders. A duplicate headphones draft still loads advertising code and links to a removed search anchor. Two old homepage exports and a one-byte trailing-dot file add deployment clutter. Preserve the legacy public bookmarks through noindex pages with useful destinations, remove the unused exports and verify the sitemap excludes every noindex page. Keep Search Console verification intact.
+- **Release verification.** Run both CI suites and check representative shopper flows locally. After review, confirm which repository publishes root Pages and how changes move there. Check HTTP status, final URL, canonical, robots directives and sitemap consistency on both site paths before using Search Console inspection. The source PR alone does not establish that the root deployment changed.
+
+## P0 — Help shoppers compare the real cost before checkout
+
+- **Content and UX.** The current calculator assumes tax is charged on the product price alone, even though the checklist asks shoppers to use their actual checkout total. Offer a supplied checkout-tax amount alongside the rate estimate. Surface upfront and ongoing costs and show the first month when the lower-running-cost printer offsets its higher price in the worked example. Link the tool from the homepage and the US retailer research flow.
+- **Affiliate handoff.** US shopping presets currently open Amazon immediately, and the form button describes a generic retailer although the destination is Amazon. Make presets fill an editable search and label the explicit action. Display the nearby commission disclosure and preserve native GET submission and configured US attribution. Validate the destination and tag without treating a click as an order.
+
+## P1 — Improve editorial evidence and simplify the guide library
+
+- All 16 guides already have category-specific criteria and many have original hypothetical worksheets. Multiple appended blocks on guides such as cordless drills repeat compatibility, total cost and purchase checks. Edit each pilot into one decision flow: fit, trade-offs, worked example, verification, then retailer options. Start with drills, power banks and laptops. Each example should support an actual decision and clearly distinguish hypothetical inputs from research.
+- Several guides assert compatibility or retailer practices without a clearly labeled source trail. Add claim-level links to manufacturer manuals, official retailer terms and regulator guidance where relevant. Assign an owner, record actual review dates and expose the correction channel. Reserve test claims for documented testing. Use the existing editorial policy and QA checklist as acceptance criteria.
+- The homepage, Amazon-named guide library, US buying-guides page, start page and multiple tools overlap. Map each page to a distinct intent. Retain the library's comparison shortcuts, then consolidate overlapping pages only after checking Search Console and inbound links. Verify mobile navigation, zoom, keyboard use and no-JS browse paths.
+- AdSense script coverage is inconsistent and includes informational and category pages. Check page eligibility, publisher settings and consent behavior before adjusting ad scope or requesting review. Keep publisher verification separate from ad placement decisions. Evaluate the usefulness of key landing pages manually using Google's guidance on [AdSense site readiness](https://support.google.com/adsense/answer/7299563) and [thin affiliation](https://developers.google.com/search/docs/essentials/spam-policies#thin-affiliation).
+
+## P1 — Measure intent and attribution
+
+- GA4 currently has no configured measurement ID in the checked source. The Search form's existing capture-phase event cannot tell whether the submit handler ultimately adds a valid tag. Verify opt-in/default behavior and event delivery with owner-provided settings. Compare guide-to-tool and guide-to-retailer click rates, segmented by page and device.
+- Some static guide links contain literal US tags while dynamic searches use shared activation settings. Inventory both paths, centralize or generate tagged URLs from approved configuration and test enabled, disabled and invalid-tag states. Confirm account eligibility and attribution in Associates reports. Use outbound click rate as a funnel metric and Associates orders as the conversion metric.
+- Pilot descriptive, category-specific Amazon queries after the fit checklist. Where useful, include manufacturer and other retailer options for warranty, exact SKU or pickup verification. Compare click-through and order rates after a baseline is available.
+
+## P2 — Reduce maintenance and deployment ambiguity
+
+- README and release archives describe retired server, AI and marketplace functionality. The root package has an npm start command pointing to an absent API. Document the static preview and test commands, archive release artifacts outside the publish tree, and remove unused dependencies after confirming consumers.
+- The registered service worker pre-caches files but only intercepts requests under the project path. Test upgrade and cache cleanup on both deployments before retiring it or aligning its scope. Audit residual market-selector scripts and older browser-local features against the US-only intent.
+- Add a rendered browser smoke suite covering discovery, calculators, Comparison Lab and the Amazon handoff. Verify representative mobile performance after deployment. Track median time to find a suitable guide, tool completion, index coverage, and shopper-reported corrections. Use these signals to prioritize the next batch instead of setting a word-count target.
