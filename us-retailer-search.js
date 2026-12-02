@@ -3,14 +3,12 @@
 (function(){
   const form=document.getElementById("usSearch");
   if(!form)return;
+  const query = form.querySelector('input[name="k"]');
   document.querySelectorAll(".intent-search-preset[data-search]").forEach(function(button){
     button.addEventListener("click",function(){
-      const query=form.querySelector('input[name="k"]');
       if(!query)return;
       query.value=button.dataset.search||"";
-      if(!query.value.trim())return;
-      if(typeof form.requestSubmit==="function")form.requestSubmit();
-      else form.querySelector('button[type="submit"]')?.click();
+      query.focus();
     });
   });
   form.addEventListener("submit",function(){

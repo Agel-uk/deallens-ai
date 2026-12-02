@@ -31,8 +31,8 @@ script = parser.blocks[0]
 harness = r"""
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
-const ids=['price','tax','shipping','extras','monthly','years','total','out-price','out-tax','out-extras','out-recurring','out-monthly'];
-const el=Object.fromEntries(ids.map(id=>[id,{value:'0',textContent:'',listeners:{},addEventListener(name,fn){this.listeners[name]=fn}}]));
+const ids=['price','tax','checkout-tax','tax-label','shipping','extras','monthly','years','total','out-price','out-tax','out-upfront','out-extras','out-recurring','out-monthly'];
+const el=Object.fromEntries(ids.map(id=>[id,{value:'',textContent:'',listeners:{},addEventListener(name,fn){this.listeners[name]=fn}}]));
 const document={getElementById(id){assert.ok(el[id],id);return el[id]}};
 vm.runInNewContext(SCRIPT,{document,Intl,Number,Math,Object});
 function set(values){for(const [id,value] of Object.entries(values)){el[id].value=String(value)}el.price.listeners.input()}
@@ -41,6 +41,15 @@ assert.equal(el.total.textContent,'$279.60');
 assert.equal(el['out-tax'].textContent,'$9.60');
 assert.equal(el['out-recurring'].textContent,'$120.00');
 assert.equal(el['out-monthly'].textContent,'$11.65');
+assert.equal(el['out-upfront'].textContent,'$159.60');
+el['checkout-tax'].value='11.25';
+el['checkout-tax'].listeners.input();
+assert.equal(el.total.textContent,'$281.25');
+assert.equal(el['tax-label'].textContent,'Entered checkout tax');
+set({'checkout-tax':0});
+assert.equal(el['out-tax'].textContent,'$0.00');
+set({'checkout-tax':''});
+assert.equal(el['out-tax'].textContent,'$9.60');
 set({price:-10,tax:1000,shipping:-5,extras:0,monthly:0,years:1});
 assert.equal(el.total.textContent,'$0.00');
 set({price:250,tax:0,shipping:0,extras:0,monthly:12,years:3});

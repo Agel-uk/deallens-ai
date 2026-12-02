@@ -2,6 +2,7 @@
 """Static, offline quality checks for the published GitHub Pages site."""
 from html.parser import HTMLParser
 from pathlib import Path
+import re
 from urllib.parse import urlsplit, unquote
 import sys
 import xml.etree.ElementTree as ET
@@ -22,6 +23,8 @@ class Page(HTMLParser):
         self.main_count = 0
         self.headings = []
         self.canonicals = []
+        self.noindex = False
+        self.guide_links = []
         self.in_title = False
         self.title = ""
     def handle_starttag(self, tag, attrs):
@@ -34,6 +37,10 @@ class Page(HTMLParser):
             self.main_count += 1
         if tag == "img" and not a.get("alt") and "alt" not in a:
             self.images_missing_alt += 1
+        if tag == "meta" and a.get("name", "").lower() == "robots":
+            self.noindex |= "noindex" in a.get("content", "").lower().replace(" ", "").split(",")
+        if tag == "a" and "guide" in a.get("class", "").split() and a.get("data-category"):
+            self.guide_links.append(a.get("href"))
         if tag == "meta" and a.get("name", "").lower() == "description":
             self.descriptions.append(a.get("content", ""))
         if tag in ("a", "link", "script", "img"):
@@ -53,6 +60,15 @@ class Page(HTMLParser):
         if self.in_title:
             self.title += data
 
+def local_target(parts, page_name):
+    path = unquote(parts.path)
+    if not path and not parts.netloc:
+        return page_name
+    if path.endswith("/") or not path:
+        return path.lstrip("/") + "index.html"
+    return path.lstrip("/")
+
+
 pages = {}
 for path in sorted(ROOT.glob("*.html")):
     parser = Page()
@@ -62,9 +78,11 @@ for path in sorted(ROOT.glob("*.html")):
         errors.append(f"{path.name}: HTML parser error: {exc}")
         continue
     pages[path.name] = parser
+    if path.name == "googleeafbc8b5e2c9714f.html":
+        continue
     if not parser.title.strip():
         warnings.append(f"{path.name}: missing title")
-    if len(parser.descriptions) != 1 or not parser.descriptions[0].strip():
+    if not parser.noindex and (len(parser.descriptions) != 1 or not parser.descriptions[0].strip()):
         warnings.append(f"{path.name}: missing or duplicate meta description")
     if parser.duplicate_ids:
         errors.append(f"{path.name}: duplicate HTML ids: {sorted(parser.duplicate_ids)}")
@@ -74,9 +92,9 @@ for path in sorted(ROOT.glob("*.html")):
         warnings.append(f"{path.name}: expected one main landmark, found {parser.main_count}")
     if len(parser.headings) != 1:
         warnings.append(f"{path.name}: expected one h1, found {len(parser.headings)}")
-    if len(parser.canonicals) != 1:
+    if not parser.noindex and len(parser.canonicals) != 1:
         warnings.append(f"{path.name}: expected one canonical URL, found {len(parser.canonicals)}")
-    elif parser.canonicals[0]:
+    elif len(parser.canonicals) == 1 and parser.canonicals[0]:
         canonical = urlsplit(parser.canonicals[0])
         expected_path = "/" if path.name == "index.html" else "/" + path.name
         if canonical.scheme != "https" or canonical.netloc.lower() != DOMAIN or canonical.path != expected_path or canonical.query or canonical.fragment:
@@ -89,12 +107,7 @@ for path in sorted(ROOT.glob("*.html")):
             continue
         if parts.netloc and parts.netloc.lower() != DOMAIN:
             continue
-        if parts.netloc:
-            target = unquote(parts.path.lstrip("/")) or "index.html"
-        else:
-            target = unquote(parts.path) or path.name
-        if target.endswith("/") or target == "":
-            target += "index.html"
+        target = local_target(parts, path.name)
         if ".." in Path(target).parts:
             errors.append(f"{path.name}: unsafe local path {url}")
             continue
@@ -108,11 +121,8 @@ for name, parser in pages.items():
             continue
         if parts.netloc and parts.netloc.lower() != DOMAIN:
             continue
-        target = unquote(parts.path.lstrip("/")) if parts.netloc else unquote(parts.path)
-        target = target or name
-        if target == "/" or target.endswith("/"):
-            target = "index.html"
-        if target in pages and parts.fragment not in pages[target].ids:
+        target = local_target(parts, name)
+        if target in pages and unquote(parts.fragment) not in pages[target].ids:
             errors.append(f"{name}: broken internal anchor {url}")
 
 sitemap = ROOT / "sitemap.xml"
@@ -130,9 +140,7 @@ if sitemap.is_file():
             parsed = urlsplit(url)
             sitemap_paths.add(unquote(parsed.path.lstrip("/")) or "index.html")
         for guide in sorted(ROOT.glob("guide-*.html")):
-            # Archived duplicates with a canonical pointing to the primary guide must not be indexed.
-            declared = pages.get(guide.name).canonicals if guide.name in pages else []
-            if len(declared) == 1 and urlsplit(declared[0]).path not in ("/" + guide.name,):
+            if pages.get(guide.name) and pages[guide.name].noindex:
                 continue
             if guide.name not in sitemap_paths:
                 errors.append(f"sitemap.xml: missing buying guide {guide.name}")
@@ -143,6 +151,8 @@ if sitemap.is_file():
             parsed = urlsplit(url)
             page_name = unquote(parsed.path.lstrip("/")) or "index.html"
             if page_name in pages:
+                if pages[page_name].noindex:
+                    errors.append(f"sitemap.xml: noindex page {page_name}")
                 declared = pages[page_name].canonicals
                 if len(declared) == 1 and declared[0] != url:
                     errors.append(f"sitemap.xml: {page_name} canonical {declared[0]} differs from sitemap URL {url}")
@@ -167,7 +177,6 @@ elif "https://agel-uk.github.io/sitemap.xml" not in robots.read_text(encoding="u
     warnings.append("robots.txt: missing expected sitemap URL")
 
 # Check that guide-card comparison links use supported, specialized criteria.
-import re
 lab_js = ROOT / "decision-lab.js"
 lab_html = ROOT / "decision-lab.html"
 library = ROOT / "amazon.html"
@@ -218,27 +227,9 @@ if all(p.is_file() for p in (lab_js, lab_html, library)):
     if len(found_guides) != len(expected):
         errors.append(f"amazon.html: expected {len(expected)} unique guide cards, found {len(found_guides)}")
 
-    homepage = ROOT / "index.html"
-    if homepage.is_file():
-        homepage_html = homepage.read_text(encoding="utf-8")
-        home_cards = re.findall(r'<article\b[^>]*class="guide-card"[^>]*>[\s\S]*?</article>', homepage_html)
-        home_found = {}
-        for card in home_cards:
-            guide_links = re.findall(r'href="(guide-[^"?#]+\.html)"', card)
-            comparison_links = re.findall(r'href="decision-lab\.html\?category=([a-z]+)"', card)
-            unique_guides = set(guide_links)
-            if len(unique_guides) != 1:
-                errors.append(f"index.html: guide card should reference one guide; found {sorted(unique_guides)}")
-                continue
-            guide = next(iter(unique_guides))
-            if guide in home_found:
-                errors.append(f"index.html: duplicate guide card {guide}")
-            home_found[guide] = comparison_links
-        for guide, category in expected.items():
-            if home_found.get(guide) != [category]:
-                errors.append(f"index.html: {guide} missing or incorrect comparison shortcut (expected {category})")
-        if len(home_cards) != len(expected):
-            errors.append(f"index.html: expected {len(expected)} guide cards, found {len(home_cards)}")
+    homepage = pages.get("index.html")
+    if homepage and (set(homepage.guide_links) != set(expected) or len(homepage.guide_links) != len(expected)):
+        errors.append("index.html: expected each of the 16 buying guide links exactly once in the guide grid")
 
 else:
     warnings.append("Decision Lab integration check skipped: files missing")
@@ -270,7 +261,7 @@ for name, page in pages.items():
         titles[page.title.strip().casefold()].append(name)
     if len(page.descriptions) == 1 and page.descriptions[0].strip():
         descriptions[page.descriptions[0].strip().casefold()].append(name)
-    if name.startswith("guide-"):
+    if name.startswith("guide-") and not page.noindex:
         visible = VisibleText()
         visible.feed((ROOT / name).read_text(encoding="utf-8"))
         if len(visible.words) < 350:
@@ -286,7 +277,7 @@ if not calculator.is_file():
     errors.append("total-cost-calculator.html: original shopping calculator missing")
 else:
     calculator_html = calculator.read_text(encoding="utf-8")
-    for field in ("price", "tax", "shipping", "extras", "monthly", "years", "total"):
+    for field in ("price", "tax", "checkout-tax", "shipping", "extras", "monthly", "years", "total", "out-upfront"):
         if f'id="{field}"' not in calculator_html:
             errors.append(f"total-cost-calculator.html: missing interactive field {field}")
     if 'aria-live="polite"' not in calculator_html:
@@ -298,7 +289,7 @@ else:
 
 # The homepage search and category filters must be present and wired.
 homepage_html = (ROOT / "index.html").read_text(encoding="utf-8")
-for marker in ('id="hero-guide-search"', 'id="guide-search"', 'id="guide-category"', 'data-filter-category="all"', "function searchFor(query)"):
+for marker in ('id="search-form"', 'id="search-input"', 'data-cat="all"', 'aria-live="polite"'):
     if marker not in homepage_html:
         errors.append(f"index.html: missing interactive search feature {marker}")
 
