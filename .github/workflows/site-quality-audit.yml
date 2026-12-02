@@ -34,3 +34,5 @@ jobs:
         run: python test_decision_lab_export.py
       - name: Test US total cost calculator calculations
         run: python test_total_cost_calculator.py
+      - name: Test guide decision tools
+        run: node --test tests/guide-decision-tools.test.cjs
